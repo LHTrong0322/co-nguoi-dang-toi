@@ -311,11 +311,36 @@ function ve(t) {
 
 /* ---------- Âm thanh ---------- */
 let ac = null, tong = null, vang = null, tat = false, notTiep = 0, notSo = 0, hopG = null;
-const BAI = [CAI_DAT.nhacDi, CAI_DAT.nhac, CAI_DAT.nhacCuoi].map(ten => { // 0: lúc đi, 1: lúc ôm, 2: màn cuối. Bài nào không tải được thì piano tự chơi thay
-  if (!ten || location.protocol === "file:") return null;
-  const a = new Audio(), b = { a, g: null, hong: false, thu: 0 }; a.preload = "auto"; a.loop = true; a.onerror = () => { b.hong = true; if (b.thu++ < 6) setTimeout(() => { b.hong = false; a.load(); if (ac && !document.hidden) a.play().catch(() => {}); }, 2500); }; /* rớt mạng thì tự tải lại */ a.src = ten; return b;
-});
-const chayBai = () => BAI.forEach(b => { if (b && !b.hong && b.a.paused) b.a.play().catch(() => {}); });
+const TU_GIAY = 145, DEN_GIAY = 230;
+let nguonLap = null, dangNap = false, lanThu = 0;
+async function chayBai() {
+  if (!ac || nguonLap || dangNap || document.hidden) return;
+  dangNap = true;
+  try {
+    const r = await fetch(CAI_DAT.nhacDi);
+    if (!r.ok) throw Error('HTTP ' + r.status);
+    const buf = await ac.decodeAudioData(await r.arrayBuffer());
+    if (buf.duration < DEN_GIAY) {
+      console.warn('Tệp nhạc ngắn hơn 3:50.');
+      lanThu = 6;
+      return;
+    }
+    const n = ac.createBufferSource();
+    n.buffer = buf;
+    n.loop = true;
+    n.loopStart = TU_GIAY;
+    n.loopEnd = DEN_GIAY;
+    const am = ac.createGain();
+    am.gain.value = .85;
+    n.connect(am);
+    am.connect(tong);
+    n.start(0, TU_GIAY);
+    nguonLap = n;
+  } catch (err) {
+    console.warn('Lỗi phát nhạc', err);
+    if (++lanThu < 6) setTimeout(chayBai, 2500);
+  } finally { dangNap = false; }
+}
 function vaoBai() { S.bai = true; }
 function moTieng() {
   if (!ac) {
@@ -326,7 +351,6 @@ function moTieng() {
     for (let i = 0; i < d.length; i++) { l = l * .97 + (Math.random() * 2 - 1) * .03; d[i] = l; }
     const gio = ac.createBufferSource(), gg = ac.createGain(); gio.buffer = buf; gio.loop = true; gg.gain.value = .3; gio.connect(gg); gg.connect(tong); gio.start(); S.gio = gg;
     notTiep = ac.currentTime + .3;
-    BAI.forEach(b => { if (!b) return; b.g = ac.createGain(); b.g.gain.value = 0; ac.createMediaElementSource(b.a).connect(b.g); b.g.connect(tong); }); // các bài chạy câm từ lần chạm đầu, tới đoạn nào mở tiếng đoạn đó
   }
   if (ac.state !== "running") ac.resume().catch(() => {});
   chayBai();
@@ -497,7 +521,10 @@ function napSpot() {
 function moSpot() { if (!CAI_DAT.youtube) return; napSpot(); daMo = true; $("khung").classList.remove("an"); document.body.classList.add("phim"); if (may && spSan && !daPhat) may.playVideo(); }
 function dongSpot() { S.spot = daMo = daPhat = false; $("khung").classList.add("an"); document.body.classList.remove("phim"); if (may && spSan) may.pauseVideo(); }
 $("tieng").onclick = () => { tat = !tat; moTieng(); if (tong) tong.gain.value = tat ? 0 : .8; $("tieng").setAttribute("aria-pressed", tat); };
-document.addEventListener("visibilitychange", () => { if (document.hidden) { buong(); ac && ac.suspend(); BAI.forEach(b => b && b.a.pause()); } else if (ac) { ac.resume(); chayBai(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { buong(); if (ac) ac.suspend().catch(()=>{}); }
+  else if (ac) { ac.resume().catch(()=>{}); chayBai(); }
+});
 
 /* ---------- Vòng lặp ---------- */
 function capNhat(dt) {
@@ -521,10 +548,9 @@ function capNhat(dt) {
   for (const b of bui) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 150 * dt; b.v -= dt * 1.3; } bui = bui.filter(b => b.v > 0);
   if (S.canh === "sang" || S.canh === "ket") { S.amLen = Math.min(1, S.amLen + dt * .11); if (S.amLen > .3) S.no = Math.min(1, S.no + dt * .11); }
   if (ac) { // bài hát và piano nhường nhau
-    const di = (p, d, v) => { p.value += clamp(d - p.value, -dt * v, dt * v); }, so = 0, b = BAI[so];
-    const hat = !!(b && b.g && !b.hong && b.a.readyState > 1);
+    const di = (p, d, v) => { p.value += clamp(d - p.value, -dt * v, dt * v); };
     di(tong.gain, tat || S.spot ? 0 : .8, 1.2);
-    di(hopG.gain, hat ? 0 : 1, .6); if (b && b.g) di(b.g.gain, hat ? .85 : 0, .35);
+    hopG.gain.value = 0; // Không phát piano trong lúc chờ nhạc.
   }
   if (S.gio) S.gio.gain.value = .3 * (1 - S.amLen * .85);
   if (S.doi) {
