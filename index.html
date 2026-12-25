@@ -117,12 +117,17 @@ const LOI = {
   #tieng { position: fixed; top: calc(env(safe-area-inset-top) + 10px); right: 10px; width: 48px; height: 48px; display: grid; place-items: center; }
   #tieng svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #tieng .tat { display: none; } #tieng[aria-pressed="true"] .tat { display: inline; } #tieng[aria-pressed="true"] .bat { display: none; }
+#tieng {z-index:20;background:#25275099;border-radius:50%}
+#tieng span {position:absolute;right:52px;white-space:normal;width:max-content;max-width:65vw;font-size:14px;line-height:1.3;padding:7px 12px;background:#252750e6;color:white;border-radius:15px}
+#tieng span:empty {display:none}
 </style>
 </head>
 <body>
 <canvas id="canh" role="img" aria-label="Chú cánh cụt xanh cầm đèn băng qua đêm tuyết để tới ôm bạn cánh cụt hồng đang đứng một mình"></canvas>
 <div id="loi" aria-live="polite"></div>
+<audio id="nhacNen" playsinline preload="metadata"></audio>
 <button id="tieng" aria-label="Bật nhạc" aria-pressed="true">
+  <span id="baoNhac" aria-live="polite">Bật nhạc</span>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="bat" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="tat" d="M16 9.500l5 5M21 9.500l-5 5"/></svg>
 </button>
 <div id="khung" class="phu an"></div>
@@ -312,37 +317,69 @@ function ve(t) {
 /* ---------- Âm thanh ---------- */
 let ac = null, tong = null, vang = null, tat = false, notTiep = 0, notSo = 0, hopG = null;
 const TU_GIAY = 145, DEN_GIAY = 230;
-let nguonLap = null, dangNap = false, lanThu = 0;
-async function chayBai() {
-  if (!ac || nguonLap || dangNap || document.hidden) return;
-  dangNap = true;
-  try {
-    const r = await fetch(CAI_DAT.nhacDi);
-    if (!r.ok) throw Error('HTTP ' + r.status);
-    const buf = await ac.decodeAudioData(await r.arrayBuffer());
-    if (buf.duration < DEN_GIAY) {
-      console.warn('Tệp nhạc ngắn hơn 3:50.');
-      lanThu = 6;
+const nhacNen = $("nhacNen");
+let daYeuCau = false, henNhac, lanPhat = 0;
+function baoNhac(msg, bat=false) {
+  $("baoNhac").textContent = msg;
+  $("tieng").setAttribute("aria-label", msg || (bat ? "Tắt tiếng" : "Bật nhạc"));
+  $("tieng").setAttribute("aria-pressed", String(!bat));
+}
+let soLanTua = 0;
+function canhDoan() {
+  if (!nhacNen.readyState || nhacNen.seeking) return;
+  if (nhacNen.currentTime < TU_GIAY - .01 || nhacNen.currentTime >= DEN_GIAY)
+  {
+    if (++soLanTua > 4) {
+      ++lanPhat; clearTimeout(henNhac); nhacNen.pause();
+      baoNhac("Không tua được · Chạm thử lại");
       return;
     }
-    const n = ac.createBufferSource();
-    n.buffer = buf;
-    n.loop = true;
-    n.loopStart = TU_GIAY;
-    n.loopEnd = DEN_GIAY;
-    const am = ac.createGain();
-    am.gain.value = .85;
-    n.connect(am);
-    am.connect(tong);
-    n.start(0, TU_GIAY);
-    nguonLap = n;
-  } catch (err) {
-    console.warn('Lỗi phát nhạc', err);
-    if (++lanThu < 6) setTimeout(chayBai, 2500);
-  } finally { dangNap = false; }
+    nhacNen.currentTime = TU_GIAY;
+  } else soLanTua = 0;
 }
+nhacNen.onloadedmetadata = canhDoan;
+nhacNen.ontimeupdate = canhDoan;
+nhacNen.onplaying = () => {
+  if (tat || document.hidden) { nhacNen.pause(); return; }
+  canhDoan();
+  if (nhacNen.paused) return;
+  clearTimeout(henNhac);
+  baoNhac("",true);
+};
+nhacNen.onwaiting = () => { if (!tat && !nhacNen.paused) baoNhac("Đang tải nhạc…"); };
+nhacNen.onerror = () => {
+  clearTimeout(henNhac);
+  if (!tat) baoNhac("Lỗi nhạc " + (nhacNen.error?.code || "") + " · Chạm thử lại");
+};
+nhacNen.src = CAI_DAT.nhacDi + "#t=" + TU_GIAY;
+function chayBai(thuLai=false) {
+  if (tat || document.hidden || (!nhacNen.paused && !thuLai)) return;
+  if (thuLai) soLanTua = 0;
+  daYeuCau = true;
+  const ma = ++lanPhat;
+  clearTimeout(henNhac);
+  baoNhac("Đang tải nhạc…");
+  henNhac = setTimeout(() => {
+    if (!tat && ma === lanPhat) baoNhac("Tải chậm · Chạm thử lại");
+  }, 9000);
+  function loi(e) {
+    if (ma !== lanPhat || tat || document.hidden) return;
+    clearTimeout(henNhac);
+    if (nhacNen.error) nhacNen.onerror();
+    else baoNhac(e.name === "NotAllowedError" ? "Chạm để cho phép phát" : "Chạm phát lại");
+  }
+  try {
+    if (nhacNen.error || (thuLai && !nhacNen.paused)) nhacNen.load();
+    canhDoan();
+    const p = nhacNen.play();
+    if (p) p.catch(loi);
+  } catch(e) { loi(e); }
+}
+nhacNen.onended = () => { nhacNen.currentTime = TU_GIAY; chayBai(); };
 function vaoBai() { S.bai = true; }
-function moTieng() {
+function moTieng(thuLai=false) {
+  if (document.hidden || tat) return;
+  chayBai(thuLai);
   if (!tat && (!ac || ac.state !== "running")) {
     try {
       if (navigator.audioSession && navigator.audioSession.type !== "playback") {
@@ -360,9 +397,6 @@ function moTieng() {
     notTiep = ac.currentTime + .3;
   }
   if (ac.state !== "running") ac.resume().catch(() => {});
-  $("tieng").setAttribute("aria-pressed", String(tat));
-  $("tieng").setAttribute("aria-label", tat ? "Bật nhạc" : "Tắt tiếng");
-  chayBai();
 }
 function not(tan, luc, to, dai, kieu = "sine", ra = hopG) {
   const o = ac.createOscillator(), v = ac.createGain(); o.type = kieu; o.frequency.value = tan;
@@ -491,12 +525,12 @@ function nhan() {
   else if (boQua && performance.now() - hienLuc > 700) boQua();
 }
 function buong() {
-  moTieng(); nutGiu.classList.remove("nhan"); if (!S.giu) return; S.giu = false;
+  nutGiu.classList.remove("nhan"); if (!S.giu) return; S.giu = false;
   if (S.canh === "ket") { moSpot(); doiHinh("ngoi"); noi(LOI.sauOm, CAI_DAT.tenToi); }
 }
 const laNutPhu = e => e.target.closest && e.target.closest("#tieng, #lai, .phu");
 addEventListener("pointerdown", e => { if (!laNutPhu(e) && e.isPrimary) nhan(); });
-addEventListener("pointerup", e => { if (e.isPrimary && (!e.target.closest?.("#tieng") || S.giu)) buong(); }); addEventListener("pointercancel", buong); addEventListener("blur", buong);
+addEventListener("pointerup", e => { if (e.isPrimary) { if (!laNutPhu(e)) moTieng(); buong(); } }); addEventListener("pointercancel", buong); addEventListener("blur", buong);
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !laNutPhu(e)) { e.preventDefault(); if (!e.repeat) nhan(); } });
 addEventListener("keyup", e => { if ((e.key === " " || e.key === "Enter") && !laNutPhu(e)) buong(); });
@@ -530,13 +564,20 @@ function napSpot() {
 function moSpot() { if (!CAI_DAT.youtube) return; napSpot(); daMo = true; $("khung").classList.remove("an"); document.body.classList.add("phim"); if (may && spSan && !daPhat) may.playVideo(); }
 function dongSpot() { S.spot = daMo = daPhat = false; $("khung").classList.add("an"); document.body.classList.remove("phim"); if (may && spSan) may.pauseVideo(); }
 $("tieng").onclick = () => {
-  tat = !!(ac && ac.state === "running" && (nguonLap || dangNap) && !tat);
-  moTieng();
-  if (tong) tong.gain.value = tat ? 0 : .8;
+  if (!nhacNen.paused && !tat && !$("baoNhac").textContent) {
+    tat = true; ++lanPhat; clearTimeout(henNhac); nhacNen.pause();
+    if (tong) tong.gain.value = 0;
+    baoNhac("Bật nhạc");
+  } else {
+    tat = false;
+    moTieng(true);
+  }
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { buong(); if (ac) ac.suspend().catch(()=>{}); }
-  else if (ac) { ac.resume().catch(()=>{}); chayBai(); }
+  if (document.hidden) {
+    ++lanPhat; clearTimeout(henNhac); nhacNen.pause(); buong();
+    if (ac) ac.suspend().catch(()=>{});
+  } else if (daYeuCau && !tat) moTieng();
 });
 
 /* ---------- Vòng lặp ---------- */
@@ -575,11 +616,14 @@ function capNhat(dt) {
   for (const b of bong) { b.y += dt * 46 * b.z * cham; b.x += dt * (Math.sin(b.y * .02 + b.n) * 13 - 9) * cham; if (b.y > H + 5) { b.y = -5; b.x = Math.random() * W * 1.1; } if (b.x < -6) b.x = W + 5; }
 }
 let cuoi = 0;
-function vong(ms) { const dt = Math.min(.05, (ms - cuoi) / 1000 || 0); cuoi = ms; if (W) { capNhat(dt); ve(ms / 1000); choiNhac(); } requestAnimationFrame(vong); }
+function vong(ms) { if (!nhacNen.paused) canhDoan(); const dt = Math.min(.05, (ms - cuoi) / 1000 || 0); cuoi = ms; if (W) { capNhat(dt); ve(ms / 1000); choiNhac(); } requestAnimationFrame(vong); }
 new ResizeObserver(dungCanh).observe(cv); dungCanh(); requestAnimationFrame(vong); batDau();
 </script>
 </body>
 </html>
+
+
+
 
 
 
