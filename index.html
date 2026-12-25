@@ -28,7 +28,7 @@ const CAI_DAT = {
   docCham: 1,     // đoạn giữ tay đi bộ: 1.3 là chậm hơn nữa, 0.8 là nhanh hơn. Các câu khác chờ chạm mới qua
   nhacDi: "nhac-di.mp3", // nhạc không lời lúc anh đi trong tuyết
   nhac: "nhac-om.mp3",   // nhạc từ lúc ôm tới hết. Có Last Night on Earth thì đặt cạnh file này rồi đổi tên ở đây
-  spotify: "0QPdjsMOUhwouq1NS3HwfQ", // bài mở ở màn cuối (Coming Up Roses). Đổi bài: lấy mã sau /track/ trong link Spotify. Trống = bỏ nút
+  youtube: "_3GKsIFtEoE", // bài phát khi bấm ôm ở màn cuối (Coming Up Roses). Đổi bài: lấy mã sau v= trong link YouTube. Trống = bỏ khung
   nhacTu: 0         // bắt đầu bài hát từ giây thứ mấy
 };
 
@@ -103,7 +103,9 @@ const LOI = {
   #giu.nhan { transform: translateY(4px); box-shadow: 0 1px 0 #d99a4e; }
   #cuoi { display: flex; gap: 8px; margin-top: 6px; transition: opacity .5s, visibility .5s; }
   #cuoi button { font-size: 15px; min-height: 44px; padding: 8px 14px; border-radius: 30px; background: rgba(255, 255, 255, .72); color: #2f3c78; white-space: nowrap; }
-  #khung { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 66px; max-width: 420px; height: 80px; border-radius: 12px; transition: opacity .5s, visibility .5s; }
+  #khung { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 66px; max-width: 356px; height: 200px; border-radius: 12px; overflow: hidden; transition: opacity .5s, visibility .5s; }
+  #khung iframe { display: block; border: 0; width: 100%; height: 100%; }
+  .phim #loi { top: calc(env(safe-area-inset-top) + 218px); height: 17vh; text-shadow: 0 0 3px rgba(58, 36, 92, .9), 0 1px 12px rgba(58, 36, 92, .95), 0 0 26px rgba(58, 36, 92, .7); }
   #khung a { display: grid; place-items: center; height: 100%; border-radius: 12px; background: #2f3c78; color: #fff; }
   #cham { position: absolute; bottom: 1.5vh; white-space: nowrap; font-size: 16px; font-weight: 600; padding: 9px 18px; border-radius: 30px; color: #fff; background: rgba(38, 44, 100, .62); pointer-events: none; transition: opacity .5s, visibility .5s; }
   .chon { position: absolute; bottom: 2vh; white-space: nowrap; display: flex; gap: 12px; }
@@ -464,31 +466,34 @@ addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !laNutPhu(e)) { e.preventDefault(); if (!e.repeat) nhan(); } });
 addEventListener("keyup", e => { if ((e.key === " " || e.key === "Enter") && !laNutPhu(e)) buong(); });
 nutLai.onclick = batDau;
-/* Spotify chính thức: tải sẵn lúc bình minh, bấm ôm là phát. Đang phát thì nhạc nền của trang im */
-let may = null, daGoi = false, daMo = false, spSan = false;
-function napSpot() {
-  if (!CAI_DAT.spotify || daGoi) return; daGoi = true;
-  window.onSpotifyIframeApiReady = api => {
-    const o = document.createElement("div"); $("khung").replaceChildren(o);
-    api.createController(o, { uri: "spotify:track:" + CAI_DAT.spotify, width: "100%", height: 80 }, m => {
-      may = m; m.addListener("ready", () => { spSan = true; if (daMo) m.play(); });
-      let gac = 0, lap = 0;
-      m.addListener("playback_update", e => {
-        const d = e.data; clearTimeout(gac); if (!daMo) { S.spot = false; return; }
-        const het = d.duration > 0 && d.position >= d.duration - 250;
-        if (het) { clearTimeout(lap); lap = setTimeout(() => { if (daMo) m.restart(); }, 250); } // hết bài thì phát lại
-        else S.spot = !d.isPaused;
-        if (S.spot) { daPhat = true; gac = setTimeout(() => { S.spot = false; }, 4000); } // Spotify im quá lâu thì trả nhạc nền lại
-      });
-    });
-  };
-  const k = document.createElement("script"); k.src = "https://open.spotify.com/embed/iframe-api/v1"; k.async = true;
-  k.onerror = () => { const a = document.createElement("a"); a.href = "https://open.spotify.com/track/" + CAI_DAT.spotify; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Mở trên Spotify"; $("khung").replaceChildren(a); };
-  document.body.append(k);
+/* YouTube chính thức: tải sẵn lúc bình minh, bấm ôm là phát. Đang phát thì nhạc nền của trang im */
+let may = null, daGoi = false, daMo = false, spSan = false, ket = 0, daPhat = false; // daPhat: phát được một lần rồi thì thôi, để em ấy tự bấm dừng trong khung
+function hongPhim() {
+  S.spot = false; spSan = false; may = null;
+  const a = document.createElement("a"); a.href = "https://www.youtube.com/watch?v=" + CAI_DAT.youtube; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Mở bài hát trên YouTube"; $("khung").replaceChildren(a);
 }
-let daPhat = false; // đã phát được một lần thì thôi, để em ấy tự bấm dừng trong khung
-function moSpot() { if (!CAI_DAT.spotify) return; napSpot(); daMo = true; $("khung").classList.remove("an"); if (may && spSan && !daPhat) may.play(); }
-function dongSpot() { S.spot = daMo = daPhat = false; $("khung").classList.add("an"); if (may) may.pause(); }
+function napSpot() {
+  if (!CAI_DAT.youtube || daGoi) return; daGoi = true;
+  window.onYouTubeIframeAPIReady = () => {
+    const o = document.createElement("div"); $("khung").replaceChildren(o);
+    may = new YT.Player(o, { width: "100%", height: "100%", videoId: CAI_DAT.youtube, host: "https://www.youtube-nocookie.com",
+      playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+      events: {
+        onReady: () => { spSan = true; if (daMo) may.playVideo(); },
+        onStateChange: e => {
+          clearTimeout(ket); if (!daMo) { S.spot = false; return; }
+          if (e.data !== 1) ket = setTimeout(() => { S.spot = false; }, 6000); // kẹt tải quá lâu thì trả nhạc nền lại
+          if (e.data === 1) S.spot = daPhat = true;
+          else if (e.data === 2) S.spot = false;
+          else if (e.data === 0) { may.seekTo(0, true); may.playVideo(); } // hết bài thì phát lại
+        },
+        onError: hongPhim
+      } });
+  };
+  const k = document.createElement("script"); k.src = "https://www.youtube.com/iframe_api"; k.async = true; k.onerror = hongPhim; document.body.append(k);
+}
+function moSpot() { if (!CAI_DAT.youtube) return; napSpot(); daMo = true; $("khung").classList.remove("an"); document.body.classList.add("phim"); if (may && spSan && !daPhat) may.playVideo(); }
+function dongSpot() { S.spot = daMo = daPhat = false; $("khung").classList.add("an"); document.body.classList.remove("phim"); if (may && spSan) may.pauseVideo(); }
 $("tieng").onclick = () => { tat = !tat; moTieng(); if (tong) tong.gain.value = tat ? 0 : .8; $("tieng").setAttribute("aria-pressed", tat); };
 document.addEventListener("visibilitychange", () => { if (document.hidden) { buong(); ac && ac.suspend(); BAI.forEach(b => b && b.a.pause()); } else if (ac) { ac.resume(); chayBai(); } });
 
