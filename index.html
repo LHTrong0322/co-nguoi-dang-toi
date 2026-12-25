@@ -126,7 +126,7 @@ const LOI = {
   <div id="cham" class="an">Chạm để đọc tiếp</div>
   <div id="chon" class="chon an"><button id="on" class="phu"></button><button id="khong" class="phu"></button></div>
   <button id="giu" class="an"></button>
-  <div id="cuoi" class="an"><button id="mo" class="phu">Nghe bài này nha</button><button id="lai">Xem lại từ đầu</button></div>
+  <div id="cuoi" class="an"><button id="lai">Xem lại từ đầu</button></div>
 </div>
 
 <script>
@@ -440,7 +440,7 @@ async function toiNoi() {
   tat2(); await doi(1200); S.sangToi = 1; S.lang = false; S.nhip = 0;
   if (!await doc(LOI.laEm, l, 1600)) return;
   if (!await doc(LOI.laEm2, l, 500)) return;
-  await toiDen(() => { S.xa = false; S.sangEm = S.sangToi = .8; S.doi = "khoc"; S.doiCu = ""; S.lat = 1; S.canh = "sang"; }); if (l !== luot) return;
+  await toiDen(() => { S.xa = false; S.sangEm = S.sangToi = .8; S.doi = "khoc"; S.doiCu = ""; S.lat = 1; S.canh = "sang"; napSpot(); }); if (l !== luot) return;
   if (!await doc(LOI.binhMinh, l, 300, [0, 0, () => doiHinh("cham")])) return;
   tat2(); await doi(500); doiHinh("ngoi"); await doi(1500); if (l !== luot) return;
   await noi(LOI.ket, CAI_DAT.tenToi); await docXong(LOI.ket); if (l !== luot) return;
@@ -450,12 +450,12 @@ async function toiNoi() {
 let moc = 0, soBuong = 0, nghi = 0, daGiu = false, daBao = false, daTrat = false, omMoc = 0;
 function nhan() {
   moTieng(); if (S.giu || chonXong) return;
-  if (S.canh === "di" || S.canh === "ket") { S.giu = true; S.day = .45; daGiu = true; daBao = false; nghi = 0; omMoc = 0; S.omGiu = 0; nutGiu.classList.add("nhan"); if (S.canh === "ket") doiHinh("om"); }
+  if (S.canh === "di" || S.canh === "ket") { S.giu = true; S.day = .45; daGiu = true; daBao = false; nghi = 0; omMoc = 0; S.omGiu = 0; nutGiu.classList.add("nhan"); if (S.canh === "ket") { doiHinh("om"); moSpot(); } }
   else if (boQua && performance.now() - hienLuc > 700) boQua();
 }
 function buong() {
   moTieng(); nutGiu.classList.remove("nhan"); if (!S.giu) return; S.giu = false;
-  if (S.canh === "ket") { doiHinh("ngoi"); noi(LOI.sauOm, CAI_DAT.tenToi); }
+  if (S.canh === "ket") { moSpot(); doiHinh("ngoi"); noi(LOI.sauOm, CAI_DAT.tenToi); }
 }
 const laNutPhu = e => e.target.closest && e.target.closest("#tieng, #lai, .phu");
 addEventListener("pointerdown", e => { if (!laNutPhu(e) && e.isPrimary) nhan(); });
@@ -464,22 +464,31 @@ addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !laNutPhu(e)) { e.preventDefault(); if (!e.repeat) nhan(); } });
 addEventListener("keyup", e => { if ((e.key === " " || e.key === "Enter") && !laNutPhu(e)) buong(); });
 nutLai.onclick = batDau;
-/* Spotify chính thức: chỉ tải khi bấm. Đang phát thì nhạc nền của trang im */
-let may = null, daGoi = false;
-if (!CAI_DAT.spotify) $("mo").remove();
-else $("mo").onclick = () => {
-  $("khung").classList.remove("an"); if (may) { may.play(); return; } if (daGoi) return; daGoi = true;
+/* Spotify chính thức: tải sẵn lúc bình minh, bấm ôm là phát. Đang phát thì nhạc nền của trang im */
+let may = null, daGoi = false, daMo = false, spSan = false;
+function napSpot() {
+  if (!CAI_DAT.spotify || daGoi) return; daGoi = true;
   window.onSpotifyIframeApiReady = api => {
     const o = document.createElement("div"); $("khung").replaceChildren(o);
     api.createController(o, { uri: "spotify:track:" + CAI_DAT.spotify, width: "100%", height: 80 }, m => {
-      may = m; m.addListener("ready", () => m.play()); m.addListener("playback_update", e => { S.spot = !e.data.isPaused && !$("khung").classList.contains("an"); });
+      may = m; m.addListener("ready", () => { spSan = true; if (daMo) m.play(); });
+      let gac = 0, lap = 0;
+      m.addListener("playback_update", e => {
+        const d = e.data; clearTimeout(gac); if (!daMo) { S.spot = false; return; }
+        const het = d.duration > 0 && d.position >= d.duration - 250;
+        if (het) { clearTimeout(lap); lap = setTimeout(() => { if (daMo) m.restart(); }, 250); } // hết bài thì phát lại
+        else S.spot = !d.isPaused;
+        if (S.spot) { daPhat = true; gac = setTimeout(() => { S.spot = false; }, 4000); } // Spotify im quá lâu thì trả nhạc nền lại
+      });
     });
   };
   const k = document.createElement("script"); k.src = "https://open.spotify.com/embed/iframe-api/v1"; k.async = true;
   k.onerror = () => { const a = document.createElement("a"); a.href = "https://open.spotify.com/track/" + CAI_DAT.spotify; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Mở trên Spotify"; $("khung").replaceChildren(a); };
   document.body.append(k);
-};
-function dongSpot() { S.spot = false; $("khung").classList.add("an"); if (may) may.pause(); }
+}
+let daPhat = false; // đã phát được một lần thì thôi, để em ấy tự bấm dừng trong khung
+function moSpot() { if (!CAI_DAT.spotify) return; napSpot(); daMo = true; $("khung").classList.remove("an"); if (may && spSan && !daPhat) may.play(); }
+function dongSpot() { S.spot = daMo = daPhat = false; $("khung").classList.add("an"); if (may) may.pause(); }
 $("tieng").onclick = () => { tat = !tat; moTieng(); if (tong) tong.gain.value = tat ? 0 : .8; $("tieng").setAttribute("aria-pressed", tat); };
 document.addEventListener("visibilitychange", () => { if (document.hidden) { buong(); ac && ac.suspend(); BAI.forEach(b => b && b.a.pause()); } else if (ac) { ac.resume(); chayBai(); } });
 
