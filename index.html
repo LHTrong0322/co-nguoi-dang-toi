@@ -26,9 +26,9 @@ const CAI_DAT = {
     "Ngày đầu tiên đó cả đời này anh chưa chắc đã quên được đâu, hôm đó em xinh lắm kk."
   ],
   docCham: 1,     // đoạn giữ tay đi bộ: 1.3 là chậm hơn nữa, 0.8 là nhanh hơn. Các câu khác chờ chạm mới qua
-  nhacDi: "nhac-di.mp3", // nhạc không lời lúc anh đi trong tuyết
-  nhac: "nhac-om.mp3",   // nhạc từ lúc ôm tới hết. Có Last Night on Earth thì đặt cạnh file này rồi đổi tên ở đây
-  nhacCuoi: "assets/music/final.mp3", // nhạc màn cuối, vào khi bấm nút ôm. Đang là file giữ chỗ: chép đè bản có quyền sử dụng vào đúng tên này. Để trống = bài lúc ôm chạy tới hết
+  nhacDi: "Coming Up Roses copy.mp3", // Một bài xuyên suốt, lặp lại khi kết thúc.
+  nhac: "",
+  nhacCuoi: "",
   cuoiTat: 2, cuoiVao: 3, // bài đang phát nhỏ dần mấy giây, rồi nhạc màn cuối lớn dần mấy giây
   youtube: "", // khung YouTube ở màn cuối, đang tắt. Muốn bật: điền mã sau v= trong link YouTube
   nhacTu: 0         // bắt đầu bài hát từ giây thứ mấy
@@ -316,18 +316,7 @@ const BAI = [CAI_DAT.nhacDi, CAI_DAT.nhac, CAI_DAT.nhacCuoi].map(ten => { // 0: 
   const a = new Audio(), b = { a, g: null, hong: false, thu: 0 }; a.preload = "auto"; a.loop = true; a.onerror = () => { b.hong = true; if (b.thu++ < 6) setTimeout(() => { b.hong = false; a.load(); if (ac && !document.hidden) a.play().catch(() => {}); }, 2500); }; /* rớt mạng thì tự tải lại */ a.src = ten; return b;
 });
 const chayBai = () => BAI.forEach(b => { if (b && !b.hong && b.a.paused) b.a.play().catch(() => {}); });
-function vaoBai() { S.bai = true; const b = BAI[1]; if (b && !b.hong) b.a.currentTime = CAI_DAT.nhacTu; }
-/* Màn cuối: bài đang phát nhỏ dần rồi tắt, xong nhạc cuối mới lớn dần. File chưa tải kịp thì bài cũ chạy tiếp, S.choCuoi nhớ là đã bấm ôm, tải xong là tự chuyển */
-function vaoNhacCuoi() {
-  const b = BAI[2]; if (S.cuoi || !ac || !b || !b.g || b.hong || b.a.readyState < 3) return;
-  const t = ac.currentTime, moc = t + CAI_DAT.cuoiTat; S.cuoi = { moc, vao: false };
-  BAI.forEach((x, i) => { if (!x || !x.g || i === 2) return; const p = x.g.gain, v = p.value; p.cancelScheduledValues(t); p.setValueAtTime(v, t); p.linearRampToValueAtTime(0, moc); });
-  const p = b.g.gain; p.cancelScheduledValues(t); p.setValueAtTime(0, t); p.setValueAtTime(0, moc); p.linearRampToValueAtTime(.85, moc + CAI_DAT.cuoiVao);
-}
-function boNhacCuoi() { // xem lại từ đầu: trả âm lượng về cho vòng lặp chính
-  if (S.cuoi) BAI.forEach(x => { if (!x || !x.g) return; const p = x.g.gain, v = p.value; p.cancelScheduledValues(0); p.value = v; });
-  S.cuoi = null; S.choCuoi = false;
-}
+function vaoBai() { S.bai = true; }
 function moTieng() {
   if (!ac) {
     const K = window.AudioContext || window.webkitAudioContext; if (!K) return;
@@ -419,7 +408,7 @@ async function toiDen(viec) { tat2(); S.denToi = 1; await doi(1300); viec(); S.d
 
 async function batDau() {
   const l = ++luot; if (boQua) boQua(); chonXong = null; hop.classList.add("an");
-  goc(); moc = 0; soBuong = 0; nghi = 0; daGiu = false; daBao = false; daTrat = false; S.lang = false; S.bai = false; boNhacCuoi(); dongSpot(); $("cuoi").classList.add("an"); nut(""); tat2();
+  goc(); moc = 0; soBuong = 0; nghi = 0; daGiu = false; daBao = false; daTrat = false; S.lang = false; S.bai = false; dongSpot(); $("cuoi").classList.add("an"); nut(""); tat2();
   await sanSang; await doi(900); if (l !== luot) return;
   if (!await doc((CAI_DAT.tenCrush ? [CAI_DAT.tenCrush + " ơi."] : []).concat(LOI.moDau), l)) return;
   await noi(LOI.hoi); await doi(700); if (l !== luot) return;
@@ -465,7 +454,7 @@ async function toiNoi() {
 let moc = 0, soBuong = 0, nghi = 0, daGiu = false, daBao = false, daTrat = false, omMoc = 0;
 function nhan() {
   moTieng(); if (S.giu || chonXong) return;
-  if (S.canh === "di" || S.canh === "ket") { S.giu = true; S.day = .45; daGiu = true; daBao = false; nghi = 0; omMoc = 0; S.omGiu = 0; nutGiu.classList.add("nhan"); if (S.canh === "ket") { doiHinh("om"); S.choCuoi = true; vaoNhacCuoi(); moSpot(); } }
+  if (S.canh === "di" || S.canh === "ket") { S.giu = true; S.day = .45; daGiu = true; daBao = false; nghi = 0; omMoc = 0; S.omGiu = 0; nutGiu.classList.add("nhan"); if (S.canh === "ket") { doiHinh("om"); moSpot(); } }
   else if (boQua && performance.now() - hienLuc > 700) boQua();
 }
 function buong() {
@@ -532,12 +521,10 @@ function capNhat(dt) {
   for (const b of bui) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 150 * dt; b.v -= dt * 1.3; } bui = bui.filter(b => b.v > 0);
   if (S.canh === "sang" || S.canh === "ket") { S.amLen = Math.min(1, S.amLen + dt * .11); if (S.amLen > .3) S.no = Math.min(1, S.no + dt * .11); }
   if (ac) { // bài hát và piano nhường nhau
-    const di = (p, d, v) => { p.value += clamp(d - p.value, -dt * v, dt * v); }, so = S.lang ? -1 : S.bai ? 1 : 0, b = BAI[so];
-    if (S.choCuoi && !S.cuoi) vaoNhacCuoi();
-    if (S.cuoi && !S.cuoi.vao && ac.currentTime >= S.cuoi.moc) { S.cuoi.vao = true; BAI[2].a.currentTime = 0; } // nhạc cuối vào từ đầu bài
-    const hat = !!S.cuoi || !!(b && b.g && !b.hong && b.a.readyState > 1);
+    const di = (p, d, v) => { p.value += clamp(d - p.value, -dt * v, dt * v); }, so = 0, b = BAI[so];
+    const hat = !!(b && b.g && !b.hong && b.a.readyState > 1);
     di(tong.gain, tat || S.spot ? 0 : .8, 1.2);
-    di(hopG.gain, hat ? 0 : 1, .6); if (!S.cuoi) BAI.forEach((x, i) => { if (x && x.g) di(x.g.gain, hat && i === so ? .85 : 0, i === so ? .35 : .5); });
+    di(hopG.gain, hat ? 0 : 1, .6); if (b && b.g) di(b.g.gain, hat ? .85 : 0, .35);
   }
   if (S.gio) S.gio.gain.value = .3 * (1 - S.amLen * .85);
   if (S.doi) {
@@ -554,3 +541,6 @@ new ResizeObserver(dungCanh).observe(cv); dungCanh(); requestAnimationFrame(vong
 </script>
 </body>
 </html>
+
+
+
